@@ -23,6 +23,61 @@
     .result.ok { color: var(--green); }
     .result.bad { color: var(--red); }
     .test { animation: rise 0.4s ease backwards; animation-delay: calc(var(--i, 0) * 50ms); }
+
+    /* ---------- Barsik, the little snow leopard ---------- */
+    .result-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .barsik-wrap { position: relative; flex: none; margin-top: -40px; }
+    .barsik {
+      display: block; width: 150px; height: 150px; padding: 0; border: 0; background: none;
+      cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent;
+    }
+    .barsik svg { width: 100%; height: 100%; overflow: visible; }
+    .barsik .tail { transform-origin: 122px 156px; animation: tail-swish 2.4s ease-in-out infinite; }
+    .barsik .head { transform-origin: 100px 120px; animation: head-bob 3.2s ease-in-out infinite; }
+    .barsik .eyes { transform-origin: 100px 90px; animation: blink 4.5s infinite; }
+    .barsik .pupils { transition: transform 0.12s ease-out; }
+    .barsik .ear { transition: transform 0.3s ease; }
+    .barsik .ear-l { transform-origin: 70px 66px; }
+    .barsik .ear-r { transform-origin: 130px 66px; }
+    .barsik:hover .ear-l { transform: rotate(-10deg); }
+    .barsik:hover .ear-r { transform: rotate(10deg); }
+
+    .barsik-wrap.is-happy .tail { animation-duration: 0.9s; }
+    .barsik-wrap.is-happy .body { animation: hop 3s ease-in-out infinite; transform-origin: 100px 190px; }
+    .barsik-wrap.is-sad .ear-l { transform: rotate(-38deg) translateY(6px); }
+    .barsik-wrap.is-sad .ear-r { transform: rotate(38deg) translateY(6px); }
+    .barsik-wrap.is-sad .head { animation: none; transform: rotate(-6deg) translateY(4px); }
+    .barsik-wrap.is-sad .tail { animation: none; transform: rotate(18deg); }
+    .barsik-wrap.is-pounce .body { animation: pounce 0.6s cubic-bezier(0.3, 1.5, 0.5, 1); transform-origin: 100px 190px; }
+
+    .bubble {
+      position: absolute; right: 118px; top: 6px; padding: 8px 14px; border-radius: 18px 18px 4px 18px;
+      background: var(--ink); color: #fff; font-weight: 800; font-size: 0.9rem; white-space: nowrap;
+      box-shadow: 0 8px 18px rgba(29, 20, 17, 0.25); opacity: 0; transform: translateY(6px) scale(0.9);
+      transition: opacity 0.25s, transform 0.25s; pointer-events: none;
+    }
+    .bubble.show { opacity: 1; transform: none; }
+    .heart {
+      position: absolute; left: 50%; top: 30%; font-size: 1.3rem; color: var(--red); pointer-events: none;
+      animation: float-up 1.2s ease-out forwards;
+    }
+
+    @keyframes tail-swish { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
+    @keyframes head-bob { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-4deg); } 60% { transform: rotate(3deg); } }
+    @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+    @keyframes hop { 0%, 70%, 100% { transform: translateY(0) scale(1, 1); } 78% { transform: translateY(0) scale(1.06, 0.92); } 86% { transform: translateY(-14px) scale(0.96, 1.05); } 94% { transform: translateY(0) scale(1.04, 0.96); } }
+    @keyframes pounce { 0% { transform: scale(1); } 30% { transform: translateY(4px) scale(1.12, 0.86); } 60% { transform: translateY(-26px) scale(0.94, 1.08) rotate(-6deg); } 100% { transform: none; } }
+    @keyframes float-up { from { opacity: 1; transform: translate(-50%, 0) scale(0.6); } to { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -70px) scale(1.2); } }
+
+    @media (max-width: 479px) {
+      .barsik { width: 110px; height: 110px; }
+      .barsik-wrap { margin-top: -20px; }
+      .bubble { right: 86px; font-size: 0.8rem; }
+      .result { font-size: 1.6rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .barsik .tail, .barsik .head, .barsik .eyes, .barsik-wrap .body { animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -61,8 +116,65 @@
           <p class="card-sub">Run in the browser, no test runner needed</p>
         </div>
       </div>
-      <p id="summary" class="result" role="status">Running…</p>
-      <br>
+      <div class="result-row">
+        <p id="summary" class="result" role="status">Running…</p>
+        <div class="barsik-wrap" id="barsik-wrap">
+          <span class="bubble" id="bubble" aria-live="polite"></span>
+          <button class="barsik" id="barsik" type="button" aria-label="Pet Barsik, the snow leopard">
+            <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+              <g class="body">
+                <!-- tail -->
+                <g class="tail">
+                  <path d="M122 156 C162 168 186 138 176 106 C170 88 150 88 150 102" fill="none" stroke="#e9e4da" stroke-width="20" stroke-linecap="round"/>
+                  <path d="M122 156 C162 168 186 138 176 106 C170 88 150 88 150 102" fill="none" stroke="#6b6157" stroke-width="20" stroke-linecap="butt" stroke-dasharray="3 15" opacity="0.75"/>
+                </g>
+                <!-- body -->
+                <ellipse cx="100" cy="150" rx="44" ry="38" fill="#eeeae2"/>
+                <ellipse cx="100" cy="160" rx="25" ry="24" fill="#fbf9f5"/>
+                <g fill="none" stroke="#6b6157" stroke-width="2.4">
+                  <circle cx="68" cy="138" r="4.5"/><circle cx="132" cy="140" r="4.5"/>
+                  <circle cx="72" cy="160" r="3.5"/><circle cx="129" cy="162" r="3.5"/>
+                </g>
+                <!-- paws -->
+                <ellipse cx="68" cy="183" rx="18" ry="10" fill="#e3ddd2"/>
+                <ellipse cx="132" cy="183" rx="18" ry="10" fill="#e3ddd2"/>
+                <ellipse cx="87" cy="184" rx="12" ry="9" fill="#f6f3ee"/>
+                <ellipse cx="113" cy="184" rx="12" ry="9" fill="#f6f3ee"/>
+                <path d="M83 186 v-4 M88 187 v-5 M109 186 v-4 M114 187 v-5" stroke="#cfc7ba" stroke-width="1.6" stroke-linecap="round"/>
+                <!-- head -->
+                <g class="head">
+                  <g class="ear ear-l"><circle cx="66" cy="58" r="15" fill="#eeeae2"/><circle cx="66" cy="59" r="8" fill="#f2c4c4"/><path d="M53 52 a15 15 0 0 1 12 -9" fill="none" stroke="#6b6157" stroke-width="3" stroke-linecap="round"/></g>
+                  <g class="ear ear-r"><circle cx="134" cy="58" r="15" fill="#eeeae2"/><circle cx="134" cy="59" r="8" fill="#f2c4c4"/><path d="M147 52 a15 15 0 0 0 -12 -9" fill="none" stroke="#6b6157" stroke-width="3" stroke-linecap="round"/></g>
+                  <ellipse cx="100" cy="90" rx="48" ry="41" fill="#eeeae2"/>
+                  <g fill="#6b6157">
+                    <circle cx="92" cy="61" r="2.6"/><circle cx="100" cy="57" r="2.8"/><circle cx="108" cy="61" r="2.6"/>
+                    <circle cx="84" cy="69" r="2.2"/><circle cx="116" cy="69" r="2.2"/>
+                  </g>
+                  <g fill="none" stroke="#6b6157" stroke-width="2.4">
+                    <circle cx="62" cy="88" r="4.5"/><circle cx="138" cy="88" r="4.5"/>
+                  </g>
+                  <ellipse cx="72" cy="106" rx="7" ry="4" fill="#f4b3b8" opacity="0.65"/>
+                  <ellipse cx="128" cy="106" rx="7" ry="4" fill="#f4b3b8" opacity="0.65"/>
+                  <g class="eyes">
+                    <ellipse cx="82" cy="90" rx="8" ry="9" fill="#9ec9c2"/>
+                    <ellipse cx="118" cy="90" rx="8" ry="9" fill="#9ec9c2"/>
+                    <g class="pupils">
+                      <ellipse cx="82" cy="91" rx="5" ry="6.5" fill="#2e2420"/>
+                      <ellipse cx="118" cy="91" rx="5" ry="6.5" fill="#2e2420"/>
+                      <circle cx="84.5" cy="87.5" r="2.2" fill="#fff"/>
+                      <circle cx="120.5" cy="87.5" r="2.2" fill="#fff"/>
+                    </g>
+                  </g>
+                  <ellipse cx="100" cy="108" rx="15" ry="11" fill="#fbf9f5"/>
+                  <path d="M94.5 101 Q100 97.5 105.5 101 Q102.5 106 100 107 Q97.5 106 94.5 101 Z" fill="#e58f9a"/>
+                  <path d="M100 107 Q100 112 95 113 M100 107 Q100 112 105 113" fill="none" stroke="#6b6157" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M80 106 L60 103 M80 110 L61 112 M120 106 L140 103 M120 110 L139 112" stroke="#b9b0a3" stroke-width="1.3" stroke-linecap="round"/>
+                </g>
+              </g>
+            </svg>
+          </button>
+        </div>
+      </div>
       <ul id="tests" class="tests"></ul>
     </section>
   </main>
@@ -250,6 +362,63 @@
     const summary = document.getElementById("summary");
     summary.textContent = `${passed} / ${results.length} tests passed`;
     summary.className = `result ${passed === results.length ? "ok" : "bad"}`;
+
+    // ---------- Barsik, the little snow leopard ----------
+    (function barsik() {
+      const wrap = document.getElementById("barsik-wrap");
+      const button = document.getElementById("barsik");
+      const bubble = document.getElementById("bubble");
+      const pupils = button.querySelector(".pupils");
+      const allGood = passed === results.length;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let bubbleTimer = null;
+
+      function say(text, ms = 2600) {
+        bubble.textContent = text;
+        bubble.classList.add("show");
+        clearTimeout(bubbleTimer);
+        bubbleTimer = setTimeout(() => bubble.classList.remove("show"), ms);
+      }
+
+      // Happy when every test passes, sad when something is broken.
+      wrap.classList.add(allGood ? "is-happy" : "is-sad");
+      setTimeout(() => say(allGood ? `${passed}/${results.length}! Purr 🐾` : `${results.length - passed} broken… 😿`, 4000), 700);
+
+      // The eyes follow the mouse.
+      window.addEventListener("pointermove", (event) => {
+        const box = button.getBoundingClientRect();
+        const dx = event.clientX - (box.left + box.width / 2);
+        const dy = event.clientY - (box.top + box.height * 0.45);
+        const dist = Math.hypot(dx, dy) || 1;
+        const reach = Math.min(1, dist / 300);
+        pupils.style.transform = `translate(${(dx / dist) * 3 * reach}px, ${(dy / dist) * 2.5 * reach}px)`;
+      });
+
+      // Pet him: he jumps, purrs and sends hearts.
+      const sounds = ["Мур-мур!", "Мыр-мыр!", "Purr!", "Rawr! 🐾", "Тыйын тап! 🪙", "−100? Never!", "Баары жакшы!"];
+      let pets = 0;
+      button.addEventListener("click", () => {
+        pets += 1;
+        if (!calm) {
+          wrap.classList.remove("is-pounce");
+          void wrap.offsetWidth;
+          wrap.classList.add("is-pounce");
+          for (let i = 0; i < 3; i += 1) {
+            const heart = document.createElement("span");
+            heart.className = "heart";
+            heart.textContent = "♥";
+            heart.style.setProperty("--dx", `${(i - 1) * 26}px`);
+            heart.style.animationDelay = `${i * 90}ms`;
+            wrap.append(heart);
+            heart.addEventListener("animationend", () => heart.remove());
+          }
+        }
+        say(pets % 10 === 0 ? `${pets} pets! ❤️` : sounds[(pets - 1) % sounds.length]);
+      });
+      wrap.addEventListener("animationend", (event) => {
+        if (event.animationName === "pounce") wrap.classList.remove("is-pounce");
+      });
+    })();
   </script>
 </body>
 </html>
