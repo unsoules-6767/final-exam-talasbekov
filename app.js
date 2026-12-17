@@ -10,8 +10,13 @@ const {
   createAccount,
   openAccount,
   validateAmount,
+  parseAccountNumber,
+  formatAccountNumber,
   OVERDRAFT_LIMIT,
 } = window.BankLogic;
+
+// Withdrawals from this amount ask "are you sure?" first. Transfers always ask.
+const CONFIRM_FROM = 100;
 
 // Translations (i18n.js): the site always starts in Russian.
 const { t, coins, coinWord } = window.I18N;
@@ -25,7 +30,15 @@ const state = {
   busy: false,        // true while a request is running
   lastChange: null,   // { id, direction: "up" | "down" | "new" } — for the flash animation
   animateList: false, // avatars enter one by one after a (re)load
+  historyKind: "all", // statement filter: "all" | "in" | "out"
+  historyPeriod: "all", // "7" | "30" | "all" (days)
+  recipient: null,    // { number, id, owner, own } after a successful lookup
 };
+
+// Tells the rest of the page (the snow leopard) what just happened.
+function emit(type, detail = {}) {
+  document.dispatchEvent(new CustomEvent("bank:event", { detail: { type, ...detail } }));
+}
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -55,6 +68,9 @@ const els = {
   heroNumber: $("hero-number"),
   heroUnit: $("hero-unit"),
   heroChips: $("hero-chips"),
+  heroAccount: $("hero-account"),
+  heroAccountNumber: $("hero-account-number"),
+  copyBtn: $("copy-btn"),
   heroPosition: $("hero-position"),
   heroDots: $("hero-dots"),
   prevBtn: $("prev-btn"),
@@ -80,6 +96,23 @@ const els = {
   interestBtn: $("interest-btn"),
   maxBtn: $("max-btn"),
 
+  trForm: $("transfer-form"),
+  trMode: $("transfer-mode"),
+  trFrom: $("tr-from"),
+  trTo: $("tr-to"),
+  trOwnField: $("tr-own-field"),
+  trOtherField: $("tr-other-field"),
+  trNumber: $("tr-number"),
+  trRecipient: $("tr-recipient"),
+  trAmount: $("tr-amount"),
+  trHint: $("tr-hint"),
+  trError: $("tr-error"),
+  trSubmit: $("tr-submit"),
+
+  dialog: $("confirm-dialog"),
+  dialogTitle: $("confirm-title"),
+  dialogRows: $("confirm-rows"),
+
   createForm: $("create-form"),
   createCard: $("create-card"),
   createError: $("create-error"),
@@ -98,6 +131,9 @@ const els = {
   historyCaption: $("history-caption"),
   historyEmpty: $("history-empty"),
   historyList: $("history-list"),
+  historyKind: $("history-kind"),
+  historyPeriod: $("history-period"),
+  csvBtn: $("csv-btn"),
 };
 
 // =============================================================
@@ -193,7 +229,7 @@ function setListState(name, errorText = "") {
 
 function setBusy(busy) {
   state.busy = busy;
-  document.querySelectorAll("form button, #reload-btn, #retry-btn").forEach((btn) => {
+  document.querySelectorAll("main form button, #reload-btn, #retry-btn, #csv-btn").forEach((btn) => {
     btn.disabled = busy;
   });
   if (!busy) updateFormAvailability();
@@ -308,7 +344,76 @@ const KIND_ICONS = {
   deposit: '<path d="M12 4v14M6 12l6 6 6-6"/>',
   withdraw: '<path d="M12 20V6M6 12l6-6 6 6"/>',
   interest: '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  transfer: '<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
 };
+
+function stepTitle(entry) {
+  if (entry.counterpartyNumber) {
+    const who = entry.counterpartyOwner || entry.counterpartyNumber;
+    return entry.kind === "withdraw" ? t("kindTransferOut", { who }) : t("kindTransferIn", { who });
+  }
+  return KIND_LABELS[entry.kind] ? t(KIND_LABELS[entry.kind]) : entry.kind;
+}
+
+// The history after the statement filters, newest first.
+function statementRows(account) {
+  const since = state.historyPeriod === "all" ? null : Date.now() - Number(state.historyPeriod) * 86400000;
+  return [...account.history].reverse().filter((entry) => {
+    if (state.historyKind === "in" && entry.kind === "withdraw") return false;
+    if (state.historyKind === "out" && entry.kind !== "withdraw") return false;
+    if (since !== null && new Date(entry.date).getTime() < since) return false;
+    return true;
+  });
+}
+
+// Statement → CSV file (";" and a BOM, so Excel opens Cyrillic correctly).
+function downloadStatement() {
+  const account = selectedAccount();
+  if (!account) return;
+  const rows = statementRows(account);
+  const cell = (value) => {
+    const text = String(value === undefined || value === null ? "" : value);
+    return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = [
+    [t("accountNumber"), account.number],
+    [t("chipOwner").replace(/:\s*$/, ""), account.owner],
+    [],
+    [t("csvDate"), t("csvKind"), t("csvAmount"), t("csvFee"), t("csvBalance"), t("csvNumber"), t("csvParty")],
+    ...rows.map((e) => [
+      e.date,
+      stepTitle(e),
+      e.kind === "withdraw" ? -e.amount : e.amount,
+      e.fee || 0,
+      e.balanceAfter,
+      e.counterpartyNumber || "",
+      e.counterpartyOwner || "",
+    ]),
+  ];
+  const csv = "\ufeff" + lines.map((line) => line.map(cell).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = el("a");
+  link.href = url;
+  link.download = `statement-${account.number.replace(/\s+/g, "")}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("success", () => t("csvSaved", { n: rows.length }));
+}
+
+async function copyNumber() {
+  const account = selectedAccount();
+  if (!account) return;
+  const number = account.number;
+  try {
+    await navigator.clipboard.writeText(number);
+    replayClass(els.copyBtn, "copied");
+    setStatus("success", () => t("numberCopied", { number }));
+  } catch {
+    setStatus("error", () => t("copyFailed", { number }));
+  }
+}
 
 // Avatar colours from the theme; the same account always gets the same colour.
 const AVATAR_COLORS = [
@@ -384,7 +489,10 @@ function renderHero(direction = 0) {
     els.heroNumber.classList.remove("is-negative");
     els.heroChips.append(chip(t("noAccountYet")), chip(t("chipFloor"), "−100"));
     els.heroPosition.textContent = state.accounts.length ? t("chooseAccount") : t("noAccounts");
+    els.heroAccount.hidden = true;
   } else {
+    els.heroAccount.hidden = false;
+    els.heroAccountNumber.textContent = account.number;
     animateNumber(els.heroNumber, account.balance);
     els.heroUnit.textContent = coinWord(account.balance);
     els.heroNumber.classList.toggle("is-negative", account.isOverdrawn());
@@ -411,7 +519,7 @@ function renderHero(direction = 0) {
   els.nextBtn.disabled = !many;
 
   if (direction !== 0 && !reduceMotion) {
-    for (const node of [els.heroNumber.parentElement, els.heroChips]) {
+    for (const node of [els.heroNumber.parentElement, els.heroAccount, els.heroChips]) {
       node.style.setProperty("--from-x", `${direction * 24}px`);
       replayClass(node, "hero-swap");
     }
@@ -481,13 +589,236 @@ function renderSelect() {
   } else {
     select.disabled = false;
     for (const a of state.accounts) {
-      const opt = el("option", "", `${a.owner} · ${typeLabel(a.type)} · ${coins(a.balance)}`);
+      const opt = el("option", "", accountOptionText(a));
       opt.value = a.id;
       select.append(opt);
     }
     if (selectedAccount()) select.value = state.selectedId;
   }
   renderOpsHint();
+  renderTransferSelects();
+}
+
+// "Alim · Savings · ••0026 · 30 coins"
+function accountOptionText(a) {
+  return `${a.owner} · ${typeLabel(a.type)} · ••${a.number.replace(/\D/g, "").slice(-4)} · ${coins(a.balance)}`;
+}
+
+// =============================================================
+// Transfers
+// =============================================================
+
+function transferMode() {
+  return els.trMode.querySelector("input:checked").value; // "own" | "other"
+}
+
+function fillSelect(select, accounts, emptyText) {
+  const keep = select.value;
+  select.replaceChildren();
+  if (accounts.length === 0) {
+    const opt = el("option", "", emptyText);
+    opt.value = "";
+    select.append(opt);
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  for (const a of accounts) {
+    const opt = el("option", "", accountOptionText(a));
+    opt.value = a.id;
+    select.append(opt);
+  }
+  if (accounts.some((a) => a.id === keep)) select.value = keep;
+}
+
+function renderTransferSelects() {
+  fillSelect(els.trFrom, state.accounts, t("noAccountsYet"));
+  if (selectedAccount()) els.trFrom.value = state.selectedId;
+  const others = state.accounts.filter((a) => a.id !== els.trFrom.value);
+  fillSelect(els.trTo, others, t("noOtherAccounts"));
+  renderTransferHint();
+}
+
+function renderTransferHint() {
+  const from = findAccount(els.trFrom.value);
+  if (!from) {
+    els.trHint.textContent = state.accounts.length ? t("hintChoose") : t("hintOpenFirst");
+  } else {
+    const fee = from.withdrawalFee > 0 ? t("hintFee", { fee: from.withdrawalFee }) : "";
+    els.trHint.textContent = t("transferHint", { max: Math.max(0, from.maxWithdrawal()), fee });
+  }
+  renderRecipient();
+}
+
+// The line under the number field: hint / looking up / found / error.
+let recipientView = null; // { kind: "hint" | "loading" | "ok" | "bad", key, params }
+function renderRecipient() {
+  const view = recipientView || { kind: "hint", key: "recipientHint" };
+  els.trRecipient.className = `hint${view.kind === "ok" ? " hint-ok" : view.kind === "bad" ? " hint-bad" : ""}`;
+  els.trRecipient.textContent = t(view.key, view.params || {});
+}
+
+function setRecipientView(kind, key, params) {
+  recipientView = { kind, key, params };
+  renderRecipient();
+}
+
+let lookupTimer = null;
+let lookupSeq = 0;
+
+// Waits until the number is typed, then asks the server whose account it is.
+function scheduleLookup() {
+  clearTimeout(lookupTimer);
+  state.recipient = null;
+  clearFieldError(els.trError, els.trNumber);
+  const text = els.trNumber.value;
+  const digits = text.replace(/^\s*mb/i, "").replace(/\D/g, "");
+  if (!digits) return setRecipientView("hint", "recipientHint");
+  if (digits.length < 10) return setRecipientView("hint", "recipientHint");
+  if (!parseAccountNumber(text)) return setRecipientView("bad", "accountNumberInvalid");
+  setRecipientView("loading", "recipientChecking");
+  lookupTimer = setTimeout(() => lookupRecipient(text), 300);
+}
+
+async function lookupRecipient(text) {
+  const seq = ++lookupSeq;
+  try {
+    const data = await api(`accounts/lookup?number=${encodeURIComponent(text)}`);
+    if (seq !== lookupSeq) return null; // the user typed something newer
+    state.recipient = { ...data, id: String(parseAccountNumber(data.number)) };
+    setRecipientView("ok", data.own ? "recipientOwn" : "recipientFound", { owner: data.owner });
+    return state.recipient;
+  } catch (err) {
+    if (seq !== lookupSeq) return null;
+    if (handleAuthLost(err)) return null;
+    state.recipient = null;
+    setRecipientView("bad", err.key && window.I18N.has(err.key) ? err.key : "serverError", err.params);
+    return null;
+  }
+}
+
+function setTransferMode(mode) {
+  els.trMode.querySelector(`input[value="${mode}"]`).checked = true;
+  els.trOwnField.hidden = mode !== "own";
+  els.trOtherField.hidden = mode !== "other";
+  clearFieldError(els.trError, els.trNumber, els.trAmount);
+  updateFormAvailability();
+}
+
+async function handleTransfer(event) {
+  event.preventDefault();
+  clearFieldError(els.trError, els.trNumber, els.trAmount);
+  const from = findAccount(els.trFrom.value);
+  if (!from) return showFieldError(els.trError, () => t("chooseAccountFirst"));
+
+  // Who gets the coins?
+  const mode = transferMode();
+  let target;
+  let targetNumber;
+  if (mode === "own") {
+    target = findAccount(els.trTo.value);
+    if (!target) return showFieldError(els.trError, () => t("noOtherAccounts"));
+    targetNumber = target.number;
+  } else {
+    const text = els.trNumber.value.trim();
+    if (!text) return showFieldError(els.trError, () => t("enterRecipient"), els.trNumber);
+    if (!parseAccountNumber(text)) return showFieldError(els.trError, () => t("accountNumberInvalid"), els.trNumber);
+    let found = state.recipient;
+    if (!found || found.id !== String(parseAccountNumber(text))) {
+      clearTimeout(lookupTimer);
+      setRecipientView("loading", "recipientChecking");
+      found = await lookupRecipient(text);
+      if (!found) {
+        const view = recipientView;
+        return showFieldError(els.trError, () => t(view.key, view.params || {}), els.trNumber);
+      }
+    }
+    target = findAccount(found.id) || createAccount({ id: found.id, owner: found.owner, type: "checking", balance: 0 });
+    targetNumber = found.number;
+  }
+
+  // Try it on copies first: the same rules as the server (−100 floor, savings fee).
+  const check = validateAmount(els.trAmount.value);
+  if (!check.ok) {
+    return showFieldError(els.trError, () => (check.key ? t(check.key, check.params) : check.error), els.trAmount);
+  }
+  const draftFrom = from.clone();
+  let out;
+  try {
+    out = draftFrom.transferTo(target.clone(), check.value).out;
+  } catch (err) {
+    if (err.code === "OVERDRAFT_LIMIT") emit("blocked");
+    return showFieldError(els.trError, () => friendlyError(err), els.trAmount);
+  }
+
+  const ok = await confirmAction(t("confirmTransfer"), [
+    [t("confirmFrom"), `${from.owner} · ${from.number}`],
+    [t("confirmTo"), `${target.owner} · ${targetNumber}`],
+    [t("confirmAmount"), coins(out.amount), "big"],
+    [t("confirmFee"), out.fee ? coins(out.fee) : t("noFee")],
+    [t("confirmAfter"), coins(out.balanceAfter), out.balanceAfter < 0 ? "neg" : ""],
+  ]);
+  if (!ok) {
+    setStatus("success", () => t("cancelled"));
+    return;
+  }
+
+  setBusy(true);
+  setStatus("loading", () => t("transferring"));
+  try {
+    const data = await api("transfers", {
+      method: "POST",
+      body: { fromId: Number(from.id), toNumber: targetNumber, amount: out.amount },
+    });
+    state.accounts = data.accounts.map(toAccount);
+    const saved = findAccount(from.id);
+    state.selectedId = saved.id;
+    state.lastChange = { id: saved.id, direction: "down" };
+    els.trAmount.value = "";
+    const done = data.entry || out;
+    const owner = target.owner;
+    setStatus("success", () => t("doneTransfer", {
+      amount: done.amount,
+      fee: done.fee ? t("feeNote", { fee: done.fee }) : "",
+      owner,
+      balance: saved.balance,
+    }));
+    emit("transfer", { amount: done.amount });
+    render();
+  } catch (err) {
+    if (handleAuthLost(err)) return;
+    setStatus("error", () => friendlyError(err));
+    if (err.code === "OVERDRAFT_LIMIT") emit("blocked");
+    if (err.code === "CONFLICT") await loadAccounts({ quiet: true });
+  } finally {
+    setBusy(false);
+  }
+}
+
+// =============================================================
+// "Are you sure?" dialog
+// =============================================================
+
+// rows: [label, value, tone?]. Resolves true (confirmed) or false.
+function confirmAction(title, rows) {
+  const dialog = els.dialog;
+  els.dialogTitle.textContent = title;
+  els.dialogRows.replaceChildren();
+  for (const [label, value, tone] of rows) {
+    const row = el("div", `dialog-row${tone ? ` dialog-row-${tone}` : ""}`);
+    row.append(el("dt", "", label), el("dd", "", value));
+    els.dialogRows.append(row);
+  }
+  if (typeof dialog.showModal !== "function") {
+    // Very old browser: fall back to the built-in confirm box.
+    return Promise.resolve(window.confirm(`${title}\n\n${rows.map(([l, v]) => `${l}: ${v}`).join("\n")}`));
+  }
+  return new Promise((resolve) => {
+    dialog.returnValue = "cancel";
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+    dialog.showModal();
+    $("confirm-ok").focus();
+  });
 }
 
 function renderOpsHint() {
@@ -557,7 +888,8 @@ function renderTracker() {
       bar.append(el("span", "bar-tip secret", minusSign(step.balanceAfter)));
     }
     els.chartBars.append(bar);
-    els.chartLabels.append(el("span", "", KIND_SHORT[step.kind] ? t(KIND_SHORT[step.kind]) : step.kind));
+    const short = step.counterpartyNumber ? "shortTransfer" : KIND_SHORT[step.kind];
+    els.chartLabels.append(el("span", "", short ? t(short) : step.kind));
   });
 
   els.chart.setAttribute(
@@ -576,24 +908,27 @@ function renderHistory() {
     els.historyList.hidden = true;
     return;
   }
-  els.historyCaption.textContent = t("historyCaption", { owner: account.owner, type: typeLabel(account.type), n: account.history.length });
+  const rows = statementRows(account);
+  let caption = t("historyCaption", { owner: account.owner, type: typeLabel(account.type), n: account.history.length });
+  if (rows.length !== account.history.length) caption += ` · ${t("historyShown", { n: rows.length, total: account.history.length })}`;
+  els.historyCaption.textContent = caption;
 
-  const rows = [...account.history].reverse(); // newest first
   if (rows.length === 0) {
-    els.historyEmpty.textContent = t("historyNoSteps");
+    els.historyEmpty.textContent = account.history.length ? t("historyNoMatch") : t("historyNoSteps");
     els.historyEmpty.hidden = false;
     els.historyList.hidden = true;
     return;
   }
 
-  const highlightNewest = Boolean(state.lastChange && state.lastChange.id === account.id);
+  const highlightNewest = Boolean(state.lastChange && state.lastChange.id === account.id) && rows[0] === account.history[account.history.length - 1];
   rows.forEach((entry, index) => {
-    const li = el("li", `step step-${entry.kind}${index === 0 && highlightNewest ? " row-new" : ""}`);
+    const transfer = Boolean(entry.counterpartyNumber);
+    const li = el("li", `step step-${entry.kind}${transfer ? " step-transfer" : ""}${index === 0 && highlightNewest ? " row-new" : ""}`);
     const minus = entry.kind === "withdraw";
 
     const main = el("span", "step-main");
-    main.append(el("span", "step-title", KIND_LABELS[entry.kind] ? t(KIND_LABELS[entry.kind]) : entry.kind));
-    main.append(el("span", "step-date", formatDate(entry.date)));
+    main.append(el("span", "step-title", stepTitle(entry)));
+    main.append(el("span", "step-date", transfer ? `${formatDate(entry.date)} · ${entry.counterpartyNumber.replace(/ /g, "\u00a0")}` : formatDate(entry.date)));
 
     const side = el("span", "step-side");
     side.append(el("span", `step-amount secret ${minus ? "minus" : "plus"}`, `${minus ? "−" : "+"}${entry.amount}`));
@@ -602,7 +937,7 @@ function renderHistory() {
     bal.append(el("span", `secret${entry.balanceAfter < 0 ? " neg" : ""}`, t("balShort", { n: minusSign(entry.balanceAfter) })));
     side.append(bal);
 
-    li.append(svgIcon(KIND_ICONS[entry.kind] || KIND_ICONS.open), main, side);
+    li.append(svgIcon(transfer ? KIND_ICONS.transfer : KIND_ICONS[entry.kind] || KIND_ICONS.open), main, side);
     els.historyList.append(li);
   });
   els.historyEmpty.hidden = true;
@@ -619,6 +954,13 @@ function updateFormAvailability() {
   els.maxBtn.disabled = !account || account.maxWithdrawal() <= 0;
   els.opsAmount.disabled = !account;
   els.createForm.querySelector("button").disabled = !ready;
+  const from = findAccount(els.trFrom.value);
+  const canSend = ready && from && (transferMode() === "other" || state.accounts.length > 1);
+  els.trSubmit.disabled = !canSend;
+  els.trAmount.disabled = !from;
+  els.trNumber.disabled = !from;
+  els.csvBtn.disabled = !account;
+  els.copyBtn.disabled = !account;
 }
 
 // Changes the selected account and redraws what depends on it.
@@ -630,6 +972,7 @@ function selectAccount(id, direction = 0) {
   renderHero(direction);
   renderAccountList();
   renderOpsHint();
+  renderTransferSelects();
   renderTracker();
   renderHistory();
   updateFormAvailability();
@@ -695,6 +1038,7 @@ async function handleCreate(event) {
     form.reset();
     ownerInput.value = state.user ? state.user.name : "";
     setStatus("success", () => t("accountOpened", { type: typeLabel(saved.type), owner: saved.owner, balance: saved.balance }));
+    emit("open");
   } catch (err) {
     if (handleAuthLost(err)) return;
     setStatus("error", () => friendlyError(err));
@@ -733,8 +1077,22 @@ async function handleOperation(event) {
       entry = action === "withdraw" ? draft.withdraw(check.value) : draft.deposit(check.value);
     }
   } catch (err) {
+    if (err.code === "OVERDRAFT_LIMIT") emit("blocked");
     showFieldError(els.opsError, () => friendlyError(err), action === "interest" ? null : amountInput);
     return;
+  }
+
+  if (action === "withdraw" && entry.amount >= CONFIRM_FROM) {
+    const ok = await confirmAction(t("confirmWithdraw"), [
+      [t("confirmFrom"), `${account.owner} · ${account.number}`],
+      [t("confirmAmount"), coins(entry.amount), "big"],
+      [t("confirmFee"), entry.fee ? coins(entry.fee) : t("noFee")],
+      [t("confirmAfter"), coins(entry.balanceAfter), entry.balanceAfter < 0 ? "neg" : ""],
+    ]);
+    if (!ok) {
+      setStatus("success", () => t("cancelled"));
+      return;
+    }
   }
 
   const loadingText = { deposit: "depositing", withdraw: "withdrawing", interest: "addingInterest" };
@@ -759,6 +1117,7 @@ async function handleOperation(event) {
       const doneKey = { deposit: "doneDeposit", withdraw: "doneWithdraw", interest: "doneInterest" }[action];
       return t("nowHas", { done: t(doneKey, { amount: done.amount, fee }), owner: saved.owner, balance: saved.balance });
     });
+    emit(action, { amount: done.amount, balance: saved.balance });
     render();
   } catch (err) {
     if (handleAuthLost(err)) return;
@@ -818,6 +1177,10 @@ function showAuth(message) {
   els.logoutBtn.hidden = true;
   els.reloadBtn.hidden = true;
   els.authPassword.value = "";
+  els.trNumber.value = "";
+  state.recipient = null;
+  recipientView = null;
+  if (els.dialog.open) els.dialog.close("cancel");
   if (message) setStatus("error", message);
   else clearStatus();
   render();
@@ -942,6 +1305,29 @@ function start() {
     els.createForm.elements.owner.focus({ preventScroll: true });
   });
 
+  // Transfers
+  els.trForm.addEventListener("submit", handleTransfer);
+  els.trMode.addEventListener("change", (event) => setTransferMode(event.target.value));
+  els.trFrom.addEventListener("change", () => selectAccount(els.trFrom.value));
+  els.trNumber.addEventListener("input", scheduleLookup);
+  els.trNumber.addEventListener("blur", () => {
+    const id = parseAccountNumber(els.trNumber.value);
+    if (id) els.trNumber.value = formatAccountNumber(id); // tidy: "MB 00 0000 0018"
+  });
+  els.trAmount.addEventListener("input", () => clearFieldError(els.trError, els.trAmount));
+  els.copyBtn.addEventListener("click", copyNumber);
+
+  // Statement filters + CSV
+  els.historyKind.addEventListener("change", (event) => {
+    state.historyKind = event.target.value;
+    renderHistory();
+  });
+  els.historyPeriod.addEventListener("change", (event) => {
+    state.historyPeriod = event.target.value;
+    renderHistory();
+  });
+  els.csvBtn.addEventListener("click", downloadStatement);
+
   els.reloadBtn.addEventListener("click", () => loadAccounts());
   els.retryBtn.addEventListener("click", () => loadAccounts());
 
@@ -983,6 +1369,7 @@ function handleLanguageChange() {
   renderSelect();
   renderTracker();
   renderHistory();
+  if (els.dialog.open) els.dialog.close("cancel"); // its texts were made in the old language
   if (!els.status.hidden && statusMessage) els.status.textContent = textOf(statusMessage);
   if (!els.listError.hidden && els.listError.message) els.listErrorText.textContent = textOf(els.listError.message);
   document.querySelectorAll(".form-error").forEach((box) => {
