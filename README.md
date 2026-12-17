@@ -25,6 +25,8 @@ The interface is in **Русский** (always the starting language), **Кыр�
 | **Accounts** | Sign up / log in with email and password (PBKDF2 hash, HttpOnly session cookie) |
 | **Screens** | 375px mobile and desktop |
 | **Languages** | Russian (default on every load), Kyrgyz, English |
+| **Bank features** | Account numbers with a check digit, transfers between own accounts and to other clients, confirmation before transfers and withdrawals of 100+ coins, statement filters and CSV export |
+| **Mascot** | Barsik, a snow leopard who lives on the page and reacts to bank operations |
 
 ### Rules
 
@@ -36,6 +38,9 @@ The interface is in **Русский** (always the starting language), **Кыр�
 | Savings account: interest | 5% of a positive balance, rounded to whole coins |
 | Amounts | Whole coins only, more than 0 |
 | Initial balance | 0 or more |
+| Transfers | Like a withdrawal for the sender (same −100 floor, same savings fee) and a deposit for the receiver, saved in one transaction |
+| Account number | `MB 00 0000 0018`: 9 digits from the id + 1 Luhn check digit, so a typo is caught |
+| Confirmation | Every transfer, and every withdrawal of 100 coins or more |
 
 ---
 
@@ -53,6 +58,7 @@ The interface is in **Русский** (always the starting language), **Кыр�
 | `wrangler.jsonc` | Cloudflare settings: Worker name, static assets, D1 binding `DB` |
 | `.assetsignore` | Server files that must not be served as static files |
 | `d1_schema.sql` | D1 tables: `users`, `sessions`, `accounts`, `transactions` |
+| `barsik.js` | Barsik the snow leopard: walks, watches the mouse, sleeps, reacts to `bank:event` from `app.js`. Decoration only |
 | `tests.html` | Self-tests for `logic.js`. Open it in the browser |
 
 ---
@@ -85,7 +91,9 @@ npx wrangler deploy                       # prints the live link (*.workers.dev)
 - `users`: `id`, `name`, `email` (unique), `password_hash`, `salt`, `created_at`
 - `sessions`: `token_hash`, `user_id`, `expires_at`
 - `accounts`: `id`, `user_id`, `owner`, `type` (`checking` / `savings`), `balance` (check `>= -100`), `interest_rate`, `created_at`, `updated_at`
-- `transactions`: `id`, `account_id`, `kind` (`open` / `deposit` / `withdraw` / `interest`), `amount`, `fee`, `balance_after`, `created_at`
+- `transactions`: `id`, `account_id`, `kind` (`open` / `deposit` / `withdraw` / `interest`), `amount`, `fee`, `balance_after`, `counterparty_number`, `counterparty_owner`, `created_at`
+
+A database made with an older `d1_schema.sql` gets the two `counterparty_*` columns added automatically on the first request (`ensureSchema()` in `api.js`).
 
 ### Security
 
@@ -127,7 +135,14 @@ npx wrangler deploy                       # prints the live link (*.workers.dev)
 | Three languages, Russian first | `i18n.js` (`DEFAULT_LANG = "ru"`, `t()`, `coins()`); `data-i18n` in `index.html`; `handleLanguageChange()` in `app.js` |
 | Translated rule errors | `BankError` in `logic.js` and the API answers carry a `key` + `params`; the page shows `t(key, params)` |
 | Labels for every input | `<label for=…>` and `<legend>` in `index.html` |
-| Self-tests without a test runner | `tests.html` (12 tests) |
+| Account numbers with a check digit | `formatAccountNumber()`, `parseAccountNumber()`, `luhnDigit()` in `logic.js` |
+| Transfer rules | `Account.transferTo()` in `logic.js` |
+| Find the receiver by number | `GET /api/accounts/lookup` → `lookup()` in `api.js` (other people's names are shortened: "Begaiym A."); `scheduleLookup()` in `app.js` |
+| Transfer saved all-or-nothing | `transfer()` in `api.js`: one D1 batch; a guard `SELECT … json('conflict')` fails and rolls everything back if the balance changed |
+| "Are you sure?" | `confirmAction()` in `app.js`, `<dialog id="confirm-dialog">` in `index.html` |
+| Statement filters and CSV | `statementRows()`, `downloadStatement()` in `app.js` |
+| Self-tests without a test runner | `tests.html` (15 tests) |
+| Living mascot | `barsik.js`; events sent by `emit()` in `app.js` |
 | Kyrgyz Ethno theme, 375px mobile | `:root` colours, `--ornament`, `.tunduk`, media queries in `style.css` |
 
 ---
