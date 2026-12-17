@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mini Bank for school coins — Final Exam Part 2 by Alim Talasbekov">
+  <title>Мини-банк — школьные монеты</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23C0283A'/%3E%3Cg fill='none' stroke='%23F2CF74' stroke-width='4' stroke-linecap='round'%3E%3Ccircle cx='32' cy='32' r='20'/%3E%3Cpath d='M25 13c3 12 3 26 0 38M32 12v40M39 13c-3 12-3 26 0 38M13 25c12 3 26 3 38 0M12 32h40M13 39c12-3 26-3 38 0'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <!-- Domain logic, then page code. Data comes from /api (Cloudflare Worker + D1). -->
+  <script src="i18n.js" defer></script>
+  <script src="logic.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Перейти к содержимому</a>
+
+  <!-- ================= Top bar ================= -->
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <!-- Tunduk: the crown of the yurt -->
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="tunduk" viewBox="0 0 64 64" focusable="false">
+            <circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="4"/>
+            <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+              <path d="M22 7.5 C26 22, 26 42, 22 56.5"/>
+              <path d="M32 5 V59"/>
+              <path d="M42 7.5 C38 22, 38 42, 42 56.5"/>
+              <path d="M7.5 22 C22 26, 42 26, 56.5 22"/>
+              <path d="M5 32 H59"/>
+              <path d="M7.5 42 C22 38, 42 38, 56.5 42"/>
+            </g>
+          </svg>
+        </span>
+        <div>
+          <p class="brand-hello" data-i18n="brandHello">Салам! · Финальный экзамен 2</p>
+          <h1 class="brand-title" data-i18n="brandTitle">Мини-банк</h1>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="lang-switch" role="group" aria-label="Язык" data-i18n-aria-label="langLabel">
+          <button type="button" data-lang="ru" lang="ru" aria-pressed="true" title="Русский">Рус</button>
+          <button type="button" data-lang="ky" lang="ky" aria-pressed="false" title="Кыргызча">Кыр</button>
+          <button type="button" data-lang="en" lang="en" aria-pressed="false" title="English">Eng</button>
+        </div>
+        <span class="user-chip" id="user-chip" hidden>
+          <span class="user-avatar" id="user-avatar" aria-hidden="true"></span>
+          <span class="user-text"><span class="user-hi" data-i18n="signedInAs">Вы вошли как</span><span class="user-name" id="user-name"></span></span>
+        </span>
+        <a class="icon-btn icon-btn-tests" href="tests.html" title="Самотесты" data-i18n-title="selfTests">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
+          <span class="sr-only" data-i18n="selfTests">Самотесты</span>
+        </a>
+        <button class="icon-btn" id="reload-btn" type="button" title="Обновить счета" data-i18n-title="reload" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+          <span class="sr-only" data-i18n="reload">Обновить счета</span>
+        </button>
+        <button class="icon-btn icon-btn-red" id="logout-btn" type="button" title="Выйти" data-i18n-title="logout" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg>
+          <span class="sr-only" data-i18n="logout">Выйти</span>
+        </button>
+      </div>
+    </div>
+    <div class="ornament-band" aria-hidden="true"></div>
+  </header>
+
+  <main id="main" class="wrap">
+    <!-- Messages after actions: loading / success / error -->
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <!-- ================= Sign up / log in ================= -->
+    <section id="auth-view" class="auth" aria-labelledby="auth-title" hidden>
+      <div class="auth-hero">
+        <div class="hero-pattern" aria-hidden="true"></div>
+        <svg class="hero-coin" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <defs>
+            <radialGradient id="coin-face-auth" cx="38%" cy="32%" r="75%">
+              <stop offset="0" stop-color="#ffe7a3"/>
+              <stop offset="0.55" stop-color="#e0ad44"/>
+              <stop offset="1" stop-color="#9a6a16"/>
+            </radialGradient>
+          </defs>
+          <circle cx="100" cy="108" r="86" fill="#6e4a0e"/>
+          <circle cx="100" cy="100" r="86" fill="url(#coin-face-auth)"/>
+          <circle cx="100" cy="100" r="70" fill="none" stroke="#9a6a16" stroke-width="3" stroke-dasharray="2 6"/>
+          <g fill="none" stroke="#7a520f" stroke-width="7" stroke-linecap="round" opacity="0.85">
+            <circle cx="100" cy="100" r="48"/>
+            <path d="M84 55 C91 80, 91 120, 84 145"/>
+            <path d="M100 52 V148"/>
+            <path d="M116 55 C109 80, 109 120, 116 145"/>
+            <path d="M55 84 C80 91, 120 91, 145 84"/>
+            <path d="M52 100 H148"/>
+            <path d="M55 116 C80 109, 120 109, 145 116"/>
+          </g>
+        </svg>
+        <span class="sparkle s1" aria-hidden="true">✦</span>
+        <span class="sparkle s2" aria-hidden="true">✦</span>
+        <p class="auth-kicker" data-i18n="authKicker">Банк школьных монет</p>
+        <p class="auth-big" data-i18n-html="authBig">Копи монеты.<br>Трать <span>с умом.</span></p>
+        <ul class="chips" aria-label="Правила банка" data-i18n-aria-label="bankRules">
+          <li class="chip" data-i18n-html="ruleOverdraft">Овердрафт до <b>−100</b></li>
+          <li class="chip" data-i18n-html="ruleSavings">Накопительный <b class="ok">5%</b></li>
+          <li class="chip" data-i18n-html="ruleHistory">История <b>каждого шага</b></li>
+        </ul>
+      </div>
+
+      <div class="card auth-card">
+        <div class="card-head">
+          <div>
+            <h2 id="auth-title" class="card-title">С возвращением</h2>
+            <p class="card-sub" id="auth-sub">Войдите, чтобы увидеть свои монеты</p>
+          </div>
+        </div>
+        <fieldset class="segmented" id="auth-mode">
+          <legend class="sr-only" data-i18n="authModeLegend">Вход или регистрация</legend>
+          <label><input type="radio" name="mode" value="login" checked><span data-i18n="login">Войти</span></label>
+          <label><input type="radio" name="mode" value="register"><span data-i18n="register">Регистрация</span></label>
+        </fieldset>
+        <form id="auth-form" novalidate>
+          <div class="field" id="name-field" hidden>
+            <label for="auth-name" data-i18n="yourName">Ваше имя</label>
+            <input id="auth-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="40" placeholder="например, Алим" data-i18n-placeholder="namePh">
+          </div>
+          <div class="field">
+            <label for="auth-email" data-i18n="email">Email</label>
+            <input id="auth-email" name="email" type="email" autocomplete="email" maxlength="120" placeholder="you@school.kg" required>
+          </div>
+          <div class="field">
+            <label for="auth-password" data-i18n="password">Пароль</label>
+            <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required aria-describedby="password-hint">
+            <p class="hint" id="password-hint" data-i18n="passwordHint">Минимум 8 символов.</p>
+          </div>
+          <p class="form-error" id="auth-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" id="auth-submit" type="submit">Войти</button>
+        </form>
+      </div>
+    </section>
+
+    <div class="board" id="app-view" hidden>
+      <!-- ================= Column A: balance + accounts ================= -->
+      <div class="col col-a">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-pattern" aria-hidden="true"></div>
+
+          <!-- Big gold coin with the tunduk on it -->
+          <svg class="hero-coin" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+            <defs>
+              <radialGradient id="coin-face" cx="38%" cy="32%" r="75%">
+                <stop offset="0" stop-color="#ffe7a3"/>
+                <stop offset="0.55" stop-color="#e0ad44"/>
+                <stop offset="1" stop-color="#9a6a16"/>
+              </radialGradient>
+            </defs>
+            <circle cx="100" cy="108" r="86" fill="#6e4a0e"/>
+            <circle cx="100" cy="100" r="86" fill="url(#coin-face)"/>
+            <circle cx="100" cy="100" r="70" fill="none" stroke="#9a6a16" stroke-width="3" stroke-dasharray="2 6"/>
+            <g fill="none" stroke="#7a520f" stroke-width="7" stroke-linecap="round" opacity="0.85">
+              <circle cx="100" cy="100" r="48"/>
+              <path d="M84 55 C91 80, 91 120, 84 145"/>
+              <path d="M100 52 V148"/>
+              <path d="M116 55 C109 80, 109 120, 116 145"/>
+              <path d="M55 84 C80 91, 120 91, 145 84"/>
+              <path d="M52 100 H148"/>
+              <path d="M55 116 C80 109, 120 109, 145 116"/>
+            </g>
+          </svg>
+          <span class="sparkle s1" aria-hidden="true">✦</span>
+          <span class="sparkle s2" aria-hidden="true">✦</span>
+          <span class="sparkle s3" aria-hidden="true">✦</span>
+
+          <div class="hero-top">
+            <h2 id="hero-title" class="hero-label" data-i18n="balanceTitle">Баланс счёта</h2>
+            <button class="icon-btn icon-btn-dark" id="eye-btn" type="button" aria-pressed="false" title="Скрыть суммы">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="sr-only">Скрыть суммы</span>
+            </button>
+          </div>
+          <p class="hero-balance">
+            <span class="hero-number secret" id="hero-number">0</span>
+            <span class="hero-unit" id="hero-unit">монет</span>
+          </p>
+          <ul class="chips" id="hero-chips" aria-label="Данные счёта" data-i18n-aria-label="accountDetails"></ul>
+
+          <div class="hero-nav">
+            <button class="round-btn" id="prev-btn" type="button" aria-label="Предыдущий счёт" data-i18n-aria-label="prevAccount">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            </button>
+            <div class="hero-pill">
+              <span id="hero-position">Нет счетов</span>
+              <span class="dots" id="hero-dots" aria-hidden="true"></span>
+            </div>
+            <button class="round-btn" id="next-btn" type="button" aria-label="Следующий счёт" data-i18n-aria-label="nextAccount">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="accounts-title">
+          <div class="card-head">
+            <div>
+              <h2 id="accounts-title" class="card-title" data-i18n="yourAccounts">Ваши счета</h2>
+              <p class="card-sub" data-i18n="chooseToWork">Выберите счёт для работы</p>
+            </div>
+          </div>
+
+          <fieldset class="segmented" id="filter">
+            <legend class="sr-only" data-i18n="showAccounts">Показать счета</legend>
+            <label><input type="radio" name="filter" value="all" checked><span data-i18n="filterAll">Все</span></label>
+            <label><input type="radio" name="filter" value="savings"><span data-i18n="savings">Накопительный</span></label>
+            <label><input type="radio" name="filter" value="checking"><span data-i18n="checking">Текущий</span></label>
+          </fieldset>
+
+          <!-- One of these is shown at a time -->
+          <div id="accounts-loading" class="state state-loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <p data-i18n="loadingAccounts">Загружаем счета…</p>
+          </div>
+          <div id="accounts-error" class="state state-error" role="alert" hidden>
+            <p class="state-title" data-i18n="loadFailed">Не удалось загрузить счета</p>
+            <p id="accounts-error-text"></p>
+            <button type="button" class="btn btn-primary btn-small" id="retry-btn" data-i18n="tryAgain">Попробовать снова</button>
+          </div>
+          <div id="accounts-empty" class="state state-empty" hidden>
+            <svg class="state-icon" viewBox="0 0 48 48" aria-hidden="true">
+              <path d="M24 6 L42 24 L24 42 L6 24 Z" fill="none" stroke="currentColor" stroke-width="3"/>
+              <circle cx="24" cy="24" r="5" fill="currentColor"/>
+            </svg>
+            <p class="state-title" id="accounts-empty-title">Счетов пока нет</p>
+            <p id="accounts-empty-text">Откройте первый счёт в форме «Открыть счёт».</p>
+          </div>
+          <ul id="account-list" class="avatar-grid" hidden></ul>
+        </section>
+      </div>
+
+      <!-- ================= Column B: forms ================= -->
+      <div class="col col-b">
+        <section class="card" aria-labelledby="ops-title">
+          <div class="card-head">
+            <div>
+              <h2 id="ops-title" class="card-title" data-i18n="moveCoins">Операции с монетами</h2>
+              <p class="card-sub" data-i18n="moveCoinsSub">Пополнить, снять или начислить проценты</p>
+            </div>
+          </div>
+          <form id="ops-form" novalidate>
+            <div class="field">
+              <label for="ops-account" data-i18n="account">Счёт</label>
+              <select id="ops-account" name="account" required></select>
+            </div>
+            <div class="field">
+              <label for="ops-amount" data-i18n="amount">Сумма (монеты)</label>
+              <input id="ops-amount" name="amount" type="number" inputmode="numeric" min="1" step="1"
+                     placeholder="например, 25" data-i18n-placeholder="amountPh" aria-describedby="ops-hint">
+              <p class="hint" id="ops-hint"></p>
+            </div>
+            <p class="form-error" id="ops-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="submit" class="action" name="action" value="deposit">
+                <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v14M6 12l6 6 6-6"/><path d="M5 21h14"/></svg></span>
+                <span class="action-label" data-i18n="deposit">Пополнить</span>
+              </button>
+              <button type="submit" class="action" name="action" value="withdraw">
+                <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V6M6 12l6-6 6 6"/><path d="M5 3h14"/></svg></span>
+                <span class="action-label" data-i18n="withdraw">Снять</span>
+              </button>
+              <button type="submit" class="action" name="action" value="interest" id="interest-btn">
+                <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span>
+                <span class="action-label" data-i18n="interest">Проценты</span>
+              </button>
+              <button type="button" class="action action-accent" id="max-btn">
+                <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+                <span class="action-label" data-i18n="max">Макс</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="create-title" id="create-card">
+          <div class="card-head">
+            <div>
+              <h2 id="create-title" class="card-title" data-i18n="openAccount">Открыть счёт</h2>
+              <p class="card-sub" data-i18n="openAccountSub">Текущий — без комиссий · накопительный — 5%</p>
+            </div>
+          </div>
+          <form id="create-form" novalidate>
+            <div class="field">
+              <label for="owner" data-i18n="ownerLabel">Владелец / никнейм</label>
+              <input id="owner" name="owner" type="text" autocomplete="off" minlength="2" maxlength="40"
+                     placeholder="например, Айгерим" data-i18n-placeholder="ownerPh" required>
+            </div>
+
+            <fieldset class="field">
+              <legend data-i18n="accountType">Тип счёта</legend>
+              <div class="segmented segmented-dark">
+                <label><input type="radio" name="type" value="checking" checked><span data-i18n="checking">Текущий</span></label>
+                <label><input type="radio" name="type" value="savings"><span data-i18n="savings">Накопительный</span></label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="initial-balance" data-i18n="initialBalance">Начальный баланс (монеты)</label>
+              <input id="initial-balance" name="initialBalance" type="number" inputmode="numeric"
+                     min="0" step="1" value="0" required>
+            </div>
+
+            <p class="form-error" id="create-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-primary btn-block" data-i18n="openAccountBtn">Открыть счёт</button>
+          </form>
+        </section>
+
+        <section class="promo" aria-labelledby="promo-title">
+          <span class="promo-art" aria-hidden="true">
+            <svg viewBox="0 0 64 48"><rect x="4" y="6" width="56" height="36" rx="7" fill="#d9a63a"/><rect x="4" y="14" width="56" height="7" fill="#8c1526"/><circle cx="48" cy="32" r="6" fill="#fff5dc" opacity=".85"/><rect x="12" y="29" width="20" height="5" rx="2.5" fill="#fff5dc" opacity=".85"/></svg>
+          </span>
+          <div class="promo-text">
+            <h2 id="promo-title" data-i18n="promoTitle">Откройте накопительный счёт</h2>
+            <p data-i18n="promoText">Получайте 5% на свои монеты</p>
+          </div>
+          <button class="round-btn round-btn-light" id="promo-btn" type="button" aria-label="Откройте накопительный счёт" data-i18n-aria-label="promoTitle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </section>
+      </div>
+
+      <!-- ================= Column C: tracker, stats, history ================= -->
+      <div class="col col-c">
+        <section class="tracker" aria-labelledby="tracker-title">
+          <div class="tracker-head">
+            <h2 id="tracker-title">
+              <span class="tracker-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg></span>
+              <span data-i18n="trackerTitle">Динамика баланса</span>
+            </h2>
+            <span class="chip chip-dark" id="tracker-chip">—</span>
+          </div>
+          <p class="tracker-value"><span class="secret" id="tracker-number">0</span> <small data-i18n="canWithdraw">можно снять</small></p>
+          <div class="chart" id="chart" role="img" aria-label="Истории баланса пока нет">
+            <div class="chart-axis" id="chart-axis" aria-hidden="true"></div>
+            <div class="chart-bars" id="chart-bars" aria-hidden="true"></div>
+          </div>
+          <div class="chart-labels" id="chart-labels" aria-hidden="true"></div>
+        </section>
+
+        <div class="tiles">
+          <section class="tile">
+            <span class="tile-icon tile-icon-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span>
+            <p class="tile-value secret" id="stat-total">0</p>
+            <p class="tile-label" data-i18n="coinsInBank">монет в банке</p>
+          </section>
+          <section class="tile">
+            <span class="tile-icon tile-icon-red" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></span>
+            <p class="tile-value" id="stat-accounts">0</p>
+            <p class="tile-label" data-i18n="accountsLabel">счетов</p>
+          </section>
+        </div>
+
+        <section class="card" aria-labelledby="history-title">
+          <div class="card-head">
+            <div>
+              <h2 id="history-title" class="card-title" data-i18n="latestSteps">Последние шаги</h2>
+              <p class="card-sub" id="history-caption">Баланс после каждого шага</p>
+            </div>
+          </div>
+          <p id="history-empty" class="state state-empty state-inline">Выберите счёт, чтобы увидеть историю.</p>
+          <ol id="history-list" class="steps" hidden></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="ornament-band" aria-hidden="true"></div>
+    <div class="wrap footer-inner">
+      <p data-i18n="footerLeft">Мини-банк · Школьные монеты · Финальный экзамен, часть 2</p>
+      <p><span data-i18n="student">Студент</span>: <strong>Alim Talasbekov</strong> · <a href="tests.html" data-i18n="selfTests">Самотесты</a></p>
+    </div>
+  </footer>
+</body>
+</html>
