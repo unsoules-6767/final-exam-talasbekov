@@ -9,8 +9,6 @@
 -- Safe to run again: tables are created only if missing.
 -- =============================================================
 
-PRAGMA foreign_keys = ON;
-
 -- ---------- Users and sessions (sign up / log in) ----------
 
 CREATE TABLE IF NOT EXISTS users (
