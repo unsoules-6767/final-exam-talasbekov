@@ -333,6 +333,36 @@
       assertEqual(formatCoins(1500), "1,500 coins", "thousands");
     });
 
+    test("13. Transfer moves coins and writes both histories", () => {
+      const from = new Account({ id: 1, owner: "Aibek", balance: 50 });
+      const to = new Account({ id: 2, owner: "Begaiym", balance: 10 });
+      const { out, in: incoming } = from.transferTo(to, 30, DATE);
+      assertEqual(from.balance, 20, "sender balance");
+      assertEqual(to.balance, 40, "receiver balance");
+      assertEqual([out.kind, out.balanceAfter, out.counterpartyOwner], ["withdraw", 20, "Begaiym"], "sender step");
+      assertEqual([incoming.kind, incoming.balanceAfter, incoming.counterpartyOwner], ["deposit", 40, "Aibek"], "receiver step");
+    });
+
+    test("14. Transfer keeps the −100 floor and the savings fee", () => {
+      const from = new SavingsAccount({ id: 3, owner: "Dinara", balance: 0 });
+      const to = new Account({ id: 4, owner: "Erlan", balance: 0 });
+      assertThrows(() => from.transferTo(to, 100, DATE), "OVERDRAFT_LIMIT", "100 + 1 fee from 0");
+      assertEqual([from.balance, to.balance], [0, 0], "nothing moved after the block");
+      from.transferTo(to, 99, DATE);
+      assertEqual([from.balance, to.balance], [-100, 99], "99 + 1 fee is allowed");
+      assertThrows(() => from.transferTo(from, 1, DATE), "SAME_ACCOUNT", "transfer to itself");
+    });
+
+    test("15. Account numbers have a check digit", () => {
+      const number = BankLogic.formatAccountNumber(1);
+      assertEqual(number, "MB 00 0000 0018", "number of account 1");
+      assertEqual(BankLogic.parseAccountNumber(number), 1, "parse it back");
+      assertEqual(BankLogic.parseAccountNumber("mb0000000018"), 1, "without spaces");
+      assertEqual(BankLogic.parseAccountNumber("MB 00 0000 0019"), null, "typo in the last digit");
+      assertEqual(BankLogic.parseAccountNumber("MB 00 0000 0081"), null, "two digits swapped");
+      assertEqual(BankLogic.parseAccountNumber("hello"), null, "not a number");
+    });
+
     // ---------- Show results ----------
     const list = document.getElementById("tests");
     results.forEach((r, i) => {

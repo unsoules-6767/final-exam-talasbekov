@@ -134,6 +134,44 @@
     return new Date().toISOString();
   }
 
+  // ---------- Account numbers: "MB 00 0000 0018" ----------
+  // 9 digits from the account id + 1 check digit (Luhn), so a typo is caught
+  // instead of sending coins to somebody else's account.
+
+  function luhnDigit(digits) {
+    let sum = 0;
+    for (let i = 0; i < digits.length; i += 1) {
+      let d = Number(digits[digits.length - 1 - i]);
+      if (i % 2 === 0) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      sum += d;
+    }
+    return (10 - (sum % 10)) % 10;
+  }
+
+  function formatAccountNumber(id) {
+    const body = String(id).padStart(9, "0");
+    const all = body + luhnDigit(body);
+    return `MB ${all.slice(0, 2)} ${all.slice(2, 6)} ${all.slice(6)}`;
+  }
+
+  // "MB 00 0000 0018", "mb0000000018" or "0000000018" → 1. Wrong check digit → null.
+  function parseAccountNumber(text) {
+    const digits = String(text || "").trim().toUpperCase().replace(/^MB/, "").replace(/[\s-]/g, "");
+    if (!/^\d{10}$/.test(digits)) return null;
+    const body = digits.slice(0, 9);
+    if (luhnDigit(body) !== Number(digits[9])) return null;
+    const id = Number(body);
+    return id > 0 ? id : null;
+  }
+
+  function validateAccountNumber(text) {
+    const id = parseAccountNumber(text);
+    return id ? ok(id) : fail("Wrong account number: check the digits.", "accountNumberInvalid");
+  }
+
   // ---------- Account ----------
 
   class Account {
@@ -190,9 +228,37 @@
       return formatCoins(this.balance);
     }
 
+    // Sends coins to another account. For this account it is a withdrawal
+    // (same −100 floor, same savings fee); for the other one a deposit.
+    // Nothing changes if a rule blocks it.
+    transferTo(target, amount, date = nowISO()) {
+      if (!(target instanceof Account)) throw new BankError("Choose who gets the coins.", "NO_TARGET", "noTarget");
+      if (target === this || (this.id !== null && String(target.id) === String(this.id))) {
+        throw new BankError("You cannot transfer to the same account.", "SAME_ACCOUNT", "sameAccount");
+      }
+      const value = requireValid(validateAmount(amount), "INVALID_AMOUNT");
+      const fee = this.withdrawalFee;
+      this.balance = applyWithdrawal(this.balance, value, fee); // throws when below -100
+      target.balance = applyDeposit(target.balance, value);
+      const out = this.record("withdraw", value, fee, date, {
+        counterpartyNumber: target.id === null ? null : formatAccountNumber(target.id),
+        counterpartyOwner: target.owner,
+      });
+      const incoming = target.record("deposit", value, 0, date, {
+        counterpartyNumber: this.id === null ? null : formatAccountNumber(this.id),
+        counterpartyOwner: this.owner,
+      });
+      return { out, in: incoming };
+    }
+
+    get number() {
+      return this.id === null ? null : formatAccountNumber(this.id);
+    }
+
     // Adds one step to the history, with the balance AFTER the step.
-    record(kind, amount, fee, date) {
-      const entry = { kind, amount, fee, balanceAfter: this.balance, date };
+    // extra: for transfers { counterpartyNumber, counterpartyOwner }.
+    record(kind, amount, fee, date, extra = {}) {
+      const entry = { kind, amount, fee, balanceAfter: this.balance, date, ...extra };
       this.history.push(entry);
       return entry;
     }
@@ -284,6 +350,9 @@
     applyWithdrawal,
     calculateInterest,
     formatCoins,
+    formatAccountNumber,
+    parseAccountNumber,
+    validateAccountNumber,
     createAccount,
     openAccount,
   };
