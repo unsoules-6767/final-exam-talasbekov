@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   amount        INTEGER NOT NULL CHECK (amount >= 0),
   fee           INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0),
   balance_after INTEGER NOT NULL CHECK (balance_after >= -100),
+  counterparty_number TEXT,                 -- transfers: the other account ("MB 00 0000 0018")
+  counterparty_owner  TEXT,                 -- transfers: who sent / who received
   created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 

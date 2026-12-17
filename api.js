@@ -12,6 +12,8 @@
 //   GET  /api/accounts                    my bank accounts with their history
 //   POST /api/accounts                    open an account { owner, type, initialBalance }
 //   POST /api/accounts/:id/operations     { action: deposit | withdraw | interest, amount }
+//   GET  /api/accounts/lookup?number=...  whose account is this number? (for transfers)
+//   POST /api/transfers                   { fromId, toNumber, amount } to my or somebody's account
 //
 // The bank rules are checked HERE with the same logic.js the page uses,
 // so nobody can skip them by calling the API directly.
@@ -19,7 +21,7 @@
 
 import "./logic.js"; // sets globalThis.BankLogic
 
-const { BankError, createAccount, openAccount, validateOwner } = globalThis.BankLogic;
+const { BankError, createAccount, openAccount, validateOwner, formatAccountNumber, parseAccountNumber } = globalThis.BankLogic;
 
 const SESSION_DAYS = 30;
 const PBKDF2_ITERATIONS = 100000; // the maximum Cloudflare Workers allow
@@ -51,7 +53,10 @@ export async function handleApi(request, env, route) {
     const user = await currentUser(env, request);
     if (!user) return json({ error: "Please log in.", code: "AUTH", key: "authRequired" }, 401);
 
+    await ensureSchema(env);
     if (method === "GET" && route === "accounts") return await listAccounts(env, user);
+    if (method === "GET" && route === "accounts/lookup") return await lookup(env, user, new URL(request.url).searchParams.get("number"));
+    if (method === "POST" && route === "transfers") return await transfer(env, user, await readBody(request));
     if (method === "POST" && route === "accounts") return await addAccount(env, user, await readBody(request));
     const op = route.match(/^accounts\/(\d+)\/operations$/);
     if (method === "POST" && op) return await operate(env, user, Number(op[1]), await readBody(request));
@@ -62,6 +67,10 @@ export async function handleApi(request, env, route) {
     const msg = String((err && err.message) || err);
     if (/no such table/i.test(msg)) {
       return json({ error: "The database tables are missing: run d1_schema.sql (see README).", code: "NO_TABLES", key: "noTables" }, 503);
+    }
+    if (/malformed JSON/i.test(msg)) {
+      // A guard in a transfer batch stopped it: everything was rolled back.
+      return json({ error: "This account was changed somewhere else. The latest data is loaded — please try again.", code: "CONFLICT", key: "conflict" }, 409);
     }
     if (/CHECK constraint/i.test(msg)) {
       return json({ error: "The database refused this value (balance cannot go below −100).", code: "CHECK", key: "checkFailed" }, 400);
@@ -126,6 +135,31 @@ const isEmail = (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) && text.length
 
 function cleanEmail(value) {
   return String(value || "").trim().toLowerCase();
+}
+
+// Databases made with an older d1_schema.sql get the transfer columns added once.
+let schemaReady = null;
+function ensureSchema(env) {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      const { results } = await env.DB.prepare("PRAGMA table_info(transactions)").all();
+      const names = new Set(results.map((c) => c.name));
+      for (const col of ["counterparty_number", "counterparty_owner"]) {
+        if (!names.has(col)) await env.DB.prepare(`ALTER TABLE transactions ADD COLUMN ${col} TEXT`).run();
+      }
+    })().catch((err) => {
+      schemaReady = null; // try again on the next request
+      throw err;
+    });
+  }
+  return schemaReady;
+}
+
+// "Alim Talasbekov" → "Alim T." — enough to check the receiver, not the full name.
+function maskOwner(owner) {
+  const parts = String(owner).trim().split(/\s+/);
+  if (parts.length < 2) return parts[0];
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 
 // =============================================================
@@ -221,6 +255,7 @@ async function logout(env, request) {
 function rowToJson(row, txRows) {
   return {
     id: row.id,
+    number: formatAccountNumber(row.id),
     owner: row.owner,
     type: row.type,
     balance: row.balance,
@@ -232,6 +267,8 @@ function rowToJson(row, txRows) {
       fee: tx.fee,
       balanceAfter: tx.balance_after,
       date: tx.created_at,
+      counterpartyNumber: tx.counterparty_number || undefined,
+      counterpartyOwner: tx.counterparty_owner || undefined,
     })),
   };
 }
@@ -321,4 +358,66 @@ async function operate(env, user, accountId, body) {
 
   const [saved] = await loadAccounts(env, user.id, row.id);
   return json({ account: saved, entry });
+}
+
+// =============================================================
+// Transfers
+// =============================================================
+
+async function findByNumber(env, number) {
+  const id = parseAccountNumber(number);
+  if (!id) throw new BankError("Wrong account number: check the digits.", "BAD_NUMBER", "accountNumberInvalid");
+  const row = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first();
+  if (!row) throw new BankError("There is no account with this number.", "NO_ACCOUNT", "accountNumberUnknown");
+  return row;
+}
+
+async function lookup(env, user, number) {
+  const row = await findByNumber(env, number);
+  const own = row.user_id === user.id;
+  return json({ number: formatAccountNumber(row.id), owner: own ? row.owner : maskOwner(row.owner), own });
+}
+
+function toModel(row, owner = row.owner) {
+  return createAccount({
+    id: row.id,
+    owner,
+    type: row.type,
+    balance: row.balance,
+    interestRate: row.type === "savings" ? row.interest_rate : undefined,
+  });
+}
+
+async function transfer(env, user, body) {
+  const src = await env.DB.prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").bind(Number(body.fromId), user.id).first();
+  if (!src) return json({ error: "Account not found.", code: "NOT_FOUND", key: "accountNotFound" }, 404);
+  const dst = await findByNumber(env, body.toNumber);
+  const own = dst.user_id === user.id;
+
+  // The same rules as on the page: −100 floor and the savings fee for the sender.
+  const from = toModel(src);
+  const to = toModel(dst, own ? dst.owner : maskOwner(dst.owner));
+  const { out } = from.transferTo(to, body.amount);
+
+  // One batch = one transaction. Each guard SELECT fails (json('x') is malformed JSON)
+  // when the step before it changed nothing, so the whole batch is rolled back.
+  const guard = "SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('conflict') END";
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE accounts SET balance = ?, updated_at = ${now} WHERE id = ? AND user_id = ? AND balance = ?`)
+      .bind(from.balance, src.id, user.id, src.balance),
+    env.DB.prepare(guard),
+    env.DB.prepare(`UPDATE accounts SET balance = balance + ?, updated_at = ${now} WHERE id = ?`).bind(out.amount, dst.id),
+    env.DB.prepare(guard),
+    env.DB.prepare(
+      `INSERT INTO transactions (account_id, kind, amount, fee, balance_after, counterparty_number, counterparty_owner)
+       VALUES (?, 'withdraw', ?, ?, ?, ?, ?)`
+    ).bind(src.id, out.amount, out.fee, out.balanceAfter, formatAccountNumber(dst.id), to.owner),
+    env.DB.prepare(
+      `INSERT INTO transactions (account_id, kind, amount, fee, balance_after, counterparty_number, counterparty_owner)
+       VALUES (?, 'deposit', ?, 0, (SELECT balance FROM accounts WHERE id = ?), ?, ?)`
+    ).bind(dst.id, out.amount, dst.id, formatAccountNumber(src.id), own ? src.owner : user.name),
+  ]);
+
+  return json({ accounts: await loadAccounts(env, user.id), entry: out, own });
 }
