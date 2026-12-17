@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini Bank — Self-tests</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23C0283A'/%3E%3Cg fill='none' stroke='%23F2CF74' stroke-width='4' stroke-linecap='round'%3E%3Ccircle cx='32' cy='32' r='20'/%3E%3Cpath d='M25 13c3 12 3 26 0 38M32 12v40M39 13c-3 12-3 26 0 38M13 25c12 3 26 3 38 0M12 32h40M13 39c12-3 26-3 38 0'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 860px; }
+    .tests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .test { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px 12px 12px; border-radius: 20px; background: var(--surface-2); }
+    .test-mark { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 800; }
+    .test.pass .test-mark { background: var(--green); }
+    .test.fail { background: var(--red-soft); }
+    .test.fail .test-mark { background: var(--red); }
+    .test-name { font-weight: 700; padding-top: 3px; }
+    .test-error { margin-top: 4px; font-size: 0.86rem; color: var(--red-dark); font-family: ui-monospace, Consolas, monospace; }
+    .result { font-family: var(--font-head); font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
+    .result.ok { color: var(--green); }
+    .result.bad { color: var(--red); }
+    .test { animation: rise 0.4s ease backwards; animation-delay: calc(var(--i, 0) * 50ms); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="tunduk" viewBox="0 0 64 64" focusable="false">
+            <circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="4"/>
+            <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+              <path d="M22 7.5 C26 22, 26 42, 22 56.5"/><path d="M32 5 V59"/><path d="M42 7.5 C38 22, 38 42, 42 56.5"/>
+              <path d="M7.5 22 C22 26, 42 26, 56.5 22"/><path d="M5 32 H59"/><path d="M7.5 42 C22 38, 42 38, 56.5 42"/>
+            </g>
+          </svg>
+        </span>
+        <div>
+          <p class="brand-hello">Mini Bank · logic.js</p>
+          <h1 class="brand-title">Self-tests</h1>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="icon-btn" href="index.html" title="Back to the bank">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+          <span class="sr-only">Back to the bank</span>
+        </a>
+      </div>
+    </div>
+    <div class="ornament-band" aria-hidden="true"></div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="results-title">
+      <div class="card-head">
+        <div>
+          <h2 id="results-title" class="card-title">Results</h2>
+          <p class="card-sub">Run in the browser, no test runner needed</p>
+        </div>
+      </div>
+      <p id="summary" class="result" role="status">Running…</p>
+      <br>
+      <ul id="tests" class="tests"></ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="ornament-band" aria-hidden="true"></div>
+    <div class="wrap footer-inner">
+      <p>Mini Bank · Final Exam Part 2</p>
+      <p>Student: <strong>Alim Talasbekov</strong></p>
+    </div>
+  </footer>
+
+  <script src="logic.js"></script>
+  <script>
+    // ---------- Tiny test helpers ----------
+    const results = [];
+
+    function test(name, fn) {
+      try {
+        fn();
+        results.push({ name, ok: true });
+      } catch (err) {
+        results.push({ name, ok: false, error: err.message });
+      }
+    }
+
+    function assertEqual(actual, expected, what) {
+      const a = JSON.stringify(actual);
+      const e = JSON.stringify(expected);
+      if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
+    }
+
+    function assertThrows(fn, code, what) {
+      try {
+        fn();
+      } catch (err) {
+        if (code && err.code !== code) throw new Error(`${what}: expected error ${code}, got ${err.code || err.message}`);
+        return;
+      }
+      throw new Error(`${what}: expected an error, but nothing was thrown`);
+    }
+
+    const {
+      Account, SavingsAccount, BankError, OVERDRAFT_LIMIT,
+      createAccount, openAccount, validateAmount, canWithdraw, maxWithdrawal,
+      applyDeposit, applyWithdrawal, calculateInterest, formatCoins,
+    } = BankLogic;
+
+    const DATE = "2026-01-15T10:00:00.000Z";
+
+    // ---------- Tests ----------
+
+    test("1. Deposit adds coins to the balance", () => {
+      const acc = new Account({ owner: "Aigerim", balance: 50 });
+      acc.deposit(30, DATE);
+      assertEqual(acc.balance, 80, "balance after deposit");
+      assertEqual(applyDeposit(10, 5), 15, "applyDeposit(10, 5)");
+    });
+
+    test("2. Withdraw takes coins from the balance (checking: no fee)", () => {
+      const acc = new Account({ owner: "Bakyt", balance: 50 });
+      const entry = acc.withdraw(20, DATE);
+      assertEqual(acc.balance, 30, "balance after withdraw");
+      assertEqual(entry.fee, 0, "checking fee");
+    });
+
+    test("3. Overdraft is allowed down to exactly −100", () => {
+      const acc = new Account({ owner: "Cholpon", balance: 0 });
+      acc.withdraw(100, DATE);
+      assertEqual(acc.balance, -100, "balance at the floor");
+      assertEqual(acc.isOverdrawn(), true, "isOverdrawn()");
+      assertEqual(canWithdraw(0, 100), true, "canWithdraw(0, 100)");
+      assertEqual(OVERDRAFT_LIMIT, -100, "OVERDRAFT_LIMIT");
+    });
+
+    test("4. A withdrawal below −100 is blocked and nothing changes", () => {
+      const acc = new Account({ owner: "Daniyar", balance: -90 });
+      assertThrows(() => acc.withdraw(11, DATE), "OVERDRAFT_LIMIT", "withdraw 11 from −90");
+      assertEqual(acc.balance, -90, "balance stays the same");
+      assertEqual(acc.history.length, 0, "no history step added");
+      assertEqual(canWithdraw(-90, 11), false, "canWithdraw(−90, 11)");
+      assertThrows(() => applyWithdrawal(0, 101), "OVERDRAFT_LIMIT", "applyWithdrawal(0, 101)");
+    });
+
+    test("5. Savings: every withdrawal costs a 1 coin fee", () => {
+      const acc = new SavingsAccount({ owner: "Elnura", balance: 100 });
+      const entry = acc.withdraw(10, DATE);
+      assertEqual(acc.balance, 89, "100 − 10 − 1 fee");
+      assertEqual(entry.fee, 1, "fee in history");
+      acc.withdraw(9, DATE);
+      assertEqual(acc.balance, 79, "second withdrawal also pays 1");
+    });
+
+    test("6. Savings: the fee counts for the −100 floor", () => {
+      const acc = new SavingsAccount({ owner: "Farida", balance: 0 });
+      assertThrows(() => acc.withdraw(100, DATE), "OVERDRAFT_LIMIT", "100 + 1 fee from 0 = −101");
+      assertEqual(acc.balance, 0, "balance unchanged after block");
+      acc.withdraw(99, DATE);
+      assertEqual(acc.balance, -100, "99 + 1 fee from 0 = −100 is allowed");
+      assertEqual(acc.maxWithdrawal(), 0, "nothing more can be withdrawn");
+      assertEqual(maxWithdrawal(0, 1), 99, "maxWithdrawal(0, fee 1)");
+    });
+
+    test("7. Savings interest: 5% of a positive balance, added to history", () => {
+      const acc = new SavingsAccount({ owner: "Gulnara", balance: 200 });
+      assertEqual(acc.calculateInterest(), 10, "5% of 200");
+      const entry = acc.applyInterest(DATE);
+      assertEqual(acc.balance, 210, "balance after interest");
+      assertEqual(entry.kind, "interest", "history kind");
+      assertEqual(calculateInterest(-50, 0.05), 0, "no interest on a negative balance");
+      const low = new SavingsAccount({ owner: "Ilim", balance: 5 });
+      assertThrows(() => low.applyInterest(DATE), "NO_INTEREST", "interest on 5 rounds to 0");
+    });
+
+    test("8. History keeps the balance after every step", () => {
+      const acc = openAccount({ owner: "Jyldyz", type: "savings", initialBalance: 20, date: DATE });
+      acc.deposit(30, DATE);   // 50
+      acc.withdraw(60, DATE);  // 50 − 60 − 1 = −11
+      acc.deposit(111, DATE);  // 100
+      acc.applyInterest(DATE); // 105
+      assertEqual(acc.history.map((h) => h.kind), ["open", "deposit", "withdraw", "deposit", "interest"], "steps");
+      assertEqual(acc.history.map((h) => h.balanceAfter), [20, 50, -11, 100, 105], "balance after each step");
+    });
+
+    test("9. Wrong amounts are rejected", () => {
+      const acc = new Account({ owner: "Kanat", balance: 10 });
+      ["", "abc", 0, -5, 2.5, "1e9"].forEach((bad) => {
+        assertEqual(validateAmount(bad).ok, false, `validateAmount(${JSON.stringify(bad)})`);
+        assertThrows(() => acc.deposit(bad, DATE), "INVALID_AMOUNT", `deposit(${JSON.stringify(bad)})`);
+      });
+      assertEqual(validateAmount("25").value, 25, "text \"25\" becomes 25");
+      assertEqual(acc.balance, 10, "balance unchanged");
+    });
+
+    test("10. Accounts are built with the right class and checked", () => {
+      assertEqual(createAccount({ owner: "Nurlan", type: "savings" }) instanceof SavingsAccount, true, "savings class");
+      assertEqual(createAccount({ owner: "Nurlan" }) instanceof SavingsAccount, false, "checking class");
+      assertThrows(() => new Account({ owner: " " }), "INVALID_OWNER", "empty owner");
+      assertThrows(() => new Account({ owner: "Ok", balance: -101 }), "INVALID_BALANCE", "balance below −100");
+      assertThrows(() => openAccount({ owner: "Ok", initialBalance: -1 }), "INVALID_AMOUNT", "negative initial balance");
+      assertEqual(new Account({ owner: "Ok" }).maxWithdrawal(), 100, "a new account can go to −100");
+    });
+
+    test("11. clone() makes an independent copy", () => {
+      const acc = openAccount({ owner: "Saltanat", initialBalance: 10, date: DATE });
+      const copy = acc.clone();
+      copy.deposit(5, DATE);
+      assertEqual(acc.balance, 10, "original balance");
+      assertEqual(acc.history.length, 1, "original history");
+      assertEqual(copy.balance, 15, "copy balance");
+    });
+
+    test("12. formatCoins writes coins nicely", () => {
+      assertEqual(formatCoins(1), "1 coin", "one");
+      assertEqual(formatCoins(-25), "−25 coins", "negative");
+      assertEqual(formatCoins(1500), "1,500 coins", "thousands");
+    });
+
+    // ---------- Show results ----------
+    const list = document.getElementById("tests");
+    results.forEach((r, i) => {
+      const li = document.createElement("li");
+      li.className = `test ${r.ok ? "pass" : "fail"}`;
+      li.style.setProperty("--i", i);
+      const mark = document.createElement("span");
+      mark.className = "test-mark";
+      mark.textContent = r.ok ? "✓" : "✗";
+      mark.setAttribute("aria-label", r.ok ? "passed" : "failed");
+      const body = document.createElement("div");
+      const name = document.createElement("div");
+      name.className = "test-name";
+      name.textContent = r.name;
+      body.append(name);
+      if (!r.ok) {
+        const err = document.createElement("p");
+        err.className = "test-error";
+        err.textContent = r.error;
+        body.append(err);
+      }
+      li.append(mark, body);
+      list.append(li);
+      console[r.ok ? "log" : "error"](`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : " — " + r.error}`);
+    });
+    const passed = results.filter((r) => r.ok).length;
+    const summary = document.getElementById("summary");
+    summary.textContent = `${passed} / ${results.length} tests passed`;
+    summary.className = `result ${passed === results.length ? "ok" : "bad"}`;
+  </script>
+</body>
+</html>
