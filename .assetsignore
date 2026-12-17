@@ -1,0 +1,8 @@
+.git
+.wrangler
+node_modules
+api.js
+worker.js
+wrangler.jsonc
+*.sql
+README.md

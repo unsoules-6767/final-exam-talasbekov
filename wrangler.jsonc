@@ -1,0 +1,15 @@
+{
+  "name": "mini-bank-talasbekov",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  // The static site is served from this folder; .assetsignore hides the server files.
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mini-bank",
+      // Replace with the id from: npx wrangler d1 create mini-bank
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
