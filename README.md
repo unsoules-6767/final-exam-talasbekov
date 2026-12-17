@@ -8,7 +8,7 @@ The site runs on **Cloudflare Workers** and the data is stored in **Cloudflare D
 Every user sees only their own accounts.
 The interface is in **Русский** (always the starting language), **Кыргызча** and **English**: switch with «Рус · Кыр · Eng» in the top bar.
 
-**Live link:** _add the link after `npx wrangler deploy`_ → `https://mini-bank-talasbekov.<your-subdomain>.workers.dev`
+**Live link:** _add the link after `npx wrangler deploy`_ → `https://final-exam-talasbekov.<your-subdomain>.workers.dev`
 
 ---
 

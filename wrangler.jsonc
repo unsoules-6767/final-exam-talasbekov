@@ -1,5 +1,5 @@
 {
-  "name": "mini-bank-talasbekov",
+  "name": "final-exam-talasbekov",
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
   // The static site is served from this folder; .assetsignore hides the server files.
