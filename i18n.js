@@ -337,6 +337,23 @@
     csvNumber: { ru: "Счёт контрагента", ky: "Контрагенттин эсеби", en: "Other account" },
     csvParty: { ru: "Контрагент", ky: "Контрагент", en: "Other party" },
 
+    // ---------- Barsik, the snow leopard ----------
+    barsikAria: { ru: "Погладить Барсика — снежного барса", ky: "Илбирс Барсикти сылоо", en: "Pet Barsik, the snow leopard" },
+    barsikHello: { ru: "Салам! Я Барсик, охраняю монеты 🐾", ky: "Салам! Мен Барсикмин, тыйындарды кайтарам 🐾", en: "Salam! I'm Barsik, I guard the coins 🐾" },
+    barsikWake: { ru: "Мяу? Я не спал!", ky: "Мяу? Мен уктаган жокмун!", en: "Meow? I wasn't sleeping!" },
+    barsikPet1: { ru: "Мур-мур!", ky: "Мыр-мыр!", en: "Purr!" },
+    barsikPet2: { ru: "Ещё! Ещё!", ky: "Дагы! Дагы!", en: "More! More!" },
+    barsikPet3: { ru: "Rawr! 🐾", ky: "Rawr! 🐾", en: "Rawr! 🐾" },
+    barsikPet4: { ru: "Копи тыйыны! 🪙", ky: "Тыйын топто! 🪙", en: "Save your coins! 🪙" },
+    barsikPet5: { ru: "Ниже −100? Никогда!", ky: "−100дөн төмөн? Эч качан!", en: "Below −100? Never!" },
+    barsikPets: { ru: "Уже {n} поглаживаний! ❤️", ky: "{n} жолу сыладың! ❤️", en: "{n} pets already! ❤️" },
+    barsikDeposit: { ru: "Ура, +{amount:coins}! 🎉", ky: "Ураа, +{amount:coins}! 🎉", en: "Yay, +{amount:coins}! 🎉" },
+    barsikWithdraw: { ru: "Ой, монетки ушли…", ky: "Ой, тыйындар кетти…", en: "Oh, the coins are gone…" },
+    barsikInterest: { ru: "Проценты капнули ✦", ky: "Пайыз тамчылады ✦", en: "Interest dripped in ✦" },
+    barsikTransfer: { ru: "Монеты полетели — бегу следом!", ky: "Тыйындар учту — артынан чуркайм!", en: "Coins are flying — I'll chase them!" },
+    barsikOpen: { ru: "Новый счёт! Буду охранять 🛡️", ky: "Жаңы эсеп! Кайтарам 🛡️", en: "A new account! I'll guard it 🛡️" },
+    barsikBlocked: { ru: "Нельзя ниже −100! Я слежу 😾", ky: "−100дөн төмөн болбойт! Мен карап турам 😾", en: "Not below −100! I'm watching 😾" },
+
     // ---------- Bank rule errors from logic.js ----------
     amountEmpty: { ru: "Введите сумму.", ky: "Сумманы жазыңыз.", en: "Enter an amount." },
     amountNotNumber: { ru: "Сумма должна быть числом.", ky: "Сумма сан болушу керек.", en: "Amount must be a number." },

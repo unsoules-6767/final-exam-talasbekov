@@ -2119,7 +2119,248 @@ input:disabled {
   padding: 10px 14px;
 }
 
+/* =============================================================
+   Barsik — the living snow leopard (barsik.js)
+   ============================================================= */
+
+body::after {
+  content: "";
+  flex: none;
+  height: 80px; /* room at the bottom so Barsik does not cover the footer */
+}
+
+.barsik-home {
+  position: fixed;
+  left: 0;
+  bottom: 4px;
+  z-index: 40;
+  width: 96px;
+  height: 96px;
+  pointer-events: none;
+  transition-property: transform;
+  transition-timing-function: linear;
+  --dir: 1;
+}
+
+.barsik-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.barsik-btn:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.barsik-btn svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.barsik-home .body {
+  transform-origin: 100px 190px;
+  transition: transform 0.4s ease;
+  animation: barsik-breathe 3.6s ease-in-out infinite;
+}
+
+.barsik-home .tail {
+  transform-origin: 122px 156px;
+  animation: barsik-tail 2.4s ease-in-out infinite;
+}
+
+.barsik-home .head {
+  transform-origin: 100px 120px;
+  animation: barsik-head 3.2s ease-in-out infinite;
+  transition: transform 0.4s ease;
+}
+
+.barsik-home .eyes {
+  transform-origin: 100px 90px;
+  animation: barsik-blink 4.5s infinite;
+}
+
+.barsik-home .pupils {
+  transition: transform 0.12s ease-out;
+}
+
+.barsik-home .ear {
+  transition: transform 0.3s ease;
+}
+
+.barsik-home .ear-l { transform-origin: 70px 66px; }
+.barsik-home .ear-r { transform-origin: 130px 66px; }
+.barsik-home .paw { transform-origin: center; transform-box: fill-box; }
+
+.barsik-home .eyes-shut,
+.barsik-home .mouth-open {
+  display: none;
+}
+
+.barsik-btn:hover .ear-l { transform: rotate(-10deg); }
+.barsik-btn:hover .ear-r { transform: rotate(10deg); }
+
+/* Walking: leans forward, bobs, paws step */
+.barsik-home.is-walking .body {
+  animation: barsik-walk 0.42s ease-in-out infinite;
+}
+
+.barsik-home.is-walking .head {
+  animation: none;
+  transform: rotate(calc(var(--dir) * 6deg));
+}
+
+.barsik-home.is-walking .paw-l { animation: barsik-step 0.42s ease-in-out infinite; }
+.barsik-home.is-walking .paw-r { animation: barsik-step 0.42s ease-in-out infinite 0.21s; }
+.barsik-home.is-walking .tail { animation-duration: 0.8s; }
+
+/* Happy / sad / one-time reactions */
+.barsik-home.is-happy .tail { animation-duration: 0.9s; }
+.barsik-home.is-happy .mouth-open { display: block; }
+.barsik-home.is-happy .mouth { display: none; }
+
+.barsik-home.is-sad .ear-l { transform: rotate(-38deg) translateY(6px); }
+.barsik-home.is-sad .ear-r { transform: rotate(38deg) translateY(6px); }
+.barsik-home.is-sad .head { animation: none; transform: rotate(-6deg) translateY(4px); }
+.barsik-home.is-sad .tail { animation: none; transform: rotate(18deg); }
+
+.barsik-home.is-jump .body { animation: barsik-jump 0.85s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.barsik-home.is-pounce .body { animation: barsik-pounce 0.6s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.barsik-home.is-oops .body { animation: barsik-oops 0.6s ease; }
+.barsik-home.is-oops .mouth-open { display: block; }
+.barsik-home.is-oops .mouth { display: none; }
+
+/* Asleep: eyes closed, head down, Zzz */
+.barsik-home.is-asleep .eyes { display: none; }
+.barsik-home.is-asleep .eyes-shut { display: inline; }
+.barsik-home.is-asleep .head { animation: none; transform: translateY(8px) rotate(-4deg); }
+.barsik-home.is-asleep .tail { animation: none; transform: rotate(14deg); }
+.barsik-home.is-asleep .body { animation: barsik-breathe 2.4s ease-in-out infinite; }
+
+.barsik-zzz {
+  position: absolute;
+  top: -6px;
+  right: 4px;
+  display: none;
+  font-family: var(--font-head);
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.barsik-home.is-asleep .barsik-zzz {
+  display: block;
+}
+
+.barsik-zzz i {
+  position: absolute;
+  font-style: normal;
+  opacity: 0;
+  animation: barsik-zzz 3s ease-out infinite;
+}
+
+.barsik-zzz i:nth-child(1) { font-size: 0.8rem; }
+.barsik-zzz i:nth-child(2) { font-size: 1rem; animation-delay: 1s; }
+.barsik-zzz i:nth-child(3) { font-size: 1.25rem; animation-delay: 2s; }
+
+/* Speech bubble */
+.barsik-bubble {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  left: 30px;
+  max-width: min(240px, calc(100vw - 40px));
+  width: max-content;
+  padding: 8px 14px;
+  border-radius: 18px 18px 18px 4px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.3;
+  box-shadow: 0 8px 18px rgba(29, 20, 17, 0.25);
+  opacity: 0;
+  transform: translateY(6px) scale(0.9);
+  transform-origin: bottom left;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+
+.barsik-home.bubble-left .barsik-bubble {
+  left: auto;
+  right: 30px;
+  border-radius: 18px 18px 4px 18px;
+  transform-origin: bottom right;
+}
+
+.barsik-bubble.show {
+  opacity: 1;
+  transform: none;
+}
+
+.barsik-particle {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  font-size: 1.2rem;
+  pointer-events: none;
+  animation: barsik-float 1.2s ease-out forwards;
+}
+
+.barsik-particle.heart { color: var(--red); }
+.barsik-particle.sparkle { color: var(--gold); }
+
+@keyframes barsik-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.02, 0.98); } }
+@keyframes barsik-tail { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
+@keyframes barsik-head { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-4deg); } 60% { transform: rotate(3deg); } }
+@keyframes barsik-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes barsik-walk {
+  0%, 100% { transform: translateY(0) rotate(calc(var(--dir) * 2deg)); }
+  50% { transform: translateY(-6px) rotate(calc(var(--dir) * -2deg)); }
+}
+@keyframes barsik-step { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes barsik-jump {
+  0% { transform: none; }
+  25% { transform: translateY(4px) scale(1.1, 0.88); }
+  55% { transform: translateY(-34px) scale(0.94, 1.08); }
+  80% { transform: translateY(2px) scale(1.06, 0.94); }
+  100% { transform: none; }
+}
+@keyframes barsik-pounce {
+  0% { transform: scale(1); }
+  30% { transform: translateY(4px) scale(1.12, 0.86); }
+  60% { transform: translateY(-26px) scale(0.94, 1.08) rotate(-6deg); }
+  100% { transform: none; }
+}
+@keyframes barsik-oops {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-6px) rotate(-5deg); }
+  40% { transform: translateX(6px) rotate(5deg); }
+  60% { transform: translateX(-4px) rotate(-3deg); }
+  80% { transform: translateX(3px); }
+}
+@keyframes barsik-zzz {
+  0% { opacity: 0; transform: translate(0, 0); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(16px, -34px); }
+}
+@keyframes barsik-float {
+  from { opacity: 1; transform: translate(-50%, 0) scale(0.6); }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -70px) scale(1.2); }
+}
+
 @media (max-width: 479px) {
+  .barsik-home {
+    width: 76px;
+    height: 76px;
+  }
+
   .user-text,
   .icon-btn-tests {
     display: none;
@@ -2250,6 +2491,13 @@ input:disabled {
   .ornament-band,
   .hero-coin,
   .sparkle {
+    animation: none !important;
+  }
+
+  .barsik-home .body,
+  .barsik-home .tail,
+  .barsik-home .head,
+  .barsik-home .eyes {
     animation: none !important;
   }
 }
